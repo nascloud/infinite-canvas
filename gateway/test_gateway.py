@@ -15,7 +15,7 @@ class UpstreamHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
-        self.__class__.received.append((self.path, self.headers.get("Authorization"), self.rfile.read(length)))
+        self.__class__.received.append((self.path, self.headers.get("Authorization"), self.headers.get("Host"), self.rfile.read(length)))
         body = b'{"data":[{"id":"test-model"}]}'
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -63,6 +63,7 @@ class GatewayTest(unittest.TestCase):
             self.assertEqual(response.headers["Access-Control-Allow-Origin"], "https://allowed.example")
         self.assertEqual(UpstreamHandler.received[-1][0], "/v1/models")
         self.assertEqual(UpstreamHandler.received[-1][1], "Bearer server-secret")
+        self.assertEqual(UpstreamHandler.received[-1][2], f"127.0.0.1:{self.upstream.server_port}")
 
     def test_gateway_rejects_invalid_access_key(self):
         request = Request(

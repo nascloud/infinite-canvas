@@ -20,7 +20,7 @@ HOP_BY_HOP_HEADERS = {
     "transfer-encoding",
     "upgrade",
 }
-DROP_REQUEST_HEADERS = HOP_BY_HOP_HEADERS | {"authorization", "x-api-key", "api-key", "x-goog-api-key"}
+DROP_REQUEST_HEADERS = HOP_BY_HOP_HEADERS | {"authorization", "host", "x-api-key", "api-key", "x-goog-api-key"}
 CLIENT_KEY_HEADERS = ("x-api-key", "api-key", "x-goog-api-key")
 COPY_RESPONSE_HEADERS = {
     "accept-ranges",
