@@ -36,7 +36,7 @@ class GatewayTest(unittest.TestCase):
         cls.temp_dir = tempfile.TemporaryDirectory()
         cls.config_path = os.path.join(cls.temp_dir.name, "config.json")
         with open(cls.config_path, "w", encoding="utf-8") as file:
-            json.dump({"base_url": f"http://127.0.0.1:{cls.upstream.server_port}/v1", "api_key": "server-secret", "allowed_origins": ["https://allowed.example"]}, file)
+            json.dump({"base_url": f"http://127.0.0.1:{cls.upstream.server_port}/v1", "api_key": "server-secret", "access_key": "client-secret", "allowed_origins": ["https://allowed.example"]}, file)
         os.environ["GATEWAY_CONFIG"] = cls.config_path
         cls.gateway = ReusableHTTPServer(("127.0.0.1", 0), GatewayHandler)
         cls.gateway_thread = threading.Thread(target=cls.gateway.serve_forever, daemon=True)
@@ -56,13 +56,25 @@ class GatewayTest(unittest.TestCase):
             f"http://127.0.0.1:{self.gateway.server_port}/v1/models",
             data=b"{}",
             method="POST",
-            headers={"Origin": "https://allowed.example", "Authorization": "Bearer browser-placeholder", "Content-Type": "application/json"},
+            headers={"Origin": "https://allowed.example", "Authorization": "Bearer client-secret", "Content-Type": "application/json"},
         )
         with urlopen(request) as response:
             self.assertEqual(response.status, 200)
             self.assertEqual(response.headers["Access-Control-Allow-Origin"], "https://allowed.example")
         self.assertEqual(UpstreamHandler.received[-1][0], "/v1/models")
         self.assertEqual(UpstreamHandler.received[-1][1], "Bearer server-secret")
+
+    def test_gateway_rejects_invalid_access_key(self):
+        request = Request(
+            f"http://127.0.0.1:{self.gateway.server_port}/v1/models",
+            data=b"{}",
+            method="POST",
+            headers={"Authorization": "Bearer wrong-key", "Content-Type": "application/json"},
+        )
+        with self.assertRaises(HTTPError) as context:
+            urlopen(request)
+        self.assertEqual(context.exception.code, 401)
+        context.exception.close()
 
     def test_gateway_rejects_unknown_origin(self):
         request = Request(f"http://127.0.0.1:{self.gateway.server_port}/v1/models", method="POST", headers={"Origin": "https://blocked.example"})

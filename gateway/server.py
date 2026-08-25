@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -20,6 +21,7 @@ HOP_BY_HOP_HEADERS = {
     "upgrade",
 }
 DROP_REQUEST_HEADERS = HOP_BY_HOP_HEADERS | {"authorization", "x-api-key", "api-key", "x-goog-api-key"}
+CLIENT_KEY_HEADERS = ("x-api-key", "api-key", "x-goog-api-key")
 COPY_RESPONSE_HEADERS = {
     "accept-ranges",
     "cache-control",
@@ -58,15 +60,18 @@ def load_config() -> dict:
 
     base_url = str(os.environ.get("UPSTREAM_BASE_URL", data.get("base_url", ""))).strip()
     api_key = os.environ.get("UPSTREAM_API_KEY", data.get("api_key", ""))
+    access_key = str(os.environ.get("GATEWAY_ACCESS_KEY", data.get("access_key", ""))).strip()
     parsed = urlsplit(base_url)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise GatewayError(503, "gateway upstream base_url is not configured")
+    if not access_key:
+        raise GatewayError(503, "gateway access_key is not configured")
 
     raw_headers = data.get("headers", {})
     headers = {str(key): str(value) for key, value in raw_headers.items()} if isinstance(raw_headers, dict) else {}
     raw_origins = data.get("allowed_origins", [])
     allowed_origins = {str(origin).strip().rstrip("/") for origin in raw_origins if str(origin).strip()} if isinstance(raw_origins, list) else set()
-    return {"base_url": base_url, "api_key": str(api_key), "headers": headers, "allowed_origins": allowed_origins}
+    return {"base_url": base_url, "api_key": str(api_key), "access_key": access_key, "headers": headers, "allowed_origins": allowed_origins}
 
 
 def upstream_url(base_url: str, path: str, query: str) -> str:
@@ -93,7 +98,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self.send_response(204)
         self._send_cors_headers(config)
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, X-Requested-With")
+        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, X-Requested-With, X-API-Key, Api-Key, X-Goog-Api-Key")
         self.send_header("Access-Control-Expose-Headers", "Content-Length, Content-Range")
         self.send_header("Content-Length", "0")
         self.end_headers()
@@ -115,11 +120,18 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
     def _handle_request(self):
         if urlsplit(self.path).path == "/health":
-            self._write_json(200, {"ok": True, "configured": config_path().is_file()})
+            try:
+                load_config()
+            except GatewayError:
+                self._write_json(503, {"ok": False, "configured": False})
+            else:
+                self._write_json(200, {"ok": True, "configured": True})
             return
         try:
             config = load_config()
             if not self._check_origin(config):
+                return
+            if not self._authenticate(config):
                 return
             body = self._read_body()
             headers = self._forward_headers(config, len(body))
@@ -153,6 +165,19 @@ class GatewayHandler(BaseHTTPRequestHandler):
             self._write_json(403, {"error": {"message": "origin is not allowed"}})
             return False
         return True
+
+    def _authenticate(self, config: dict) -> bool:
+        authorization = self.headers.get("Authorization", "").strip()
+        candidate = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+        if not candidate:
+            for header in CLIENT_KEY_HEADERS:
+                candidate = self.headers.get(header, "").strip()
+                if candidate:
+                    break
+        if compare_digest(candidate, config["access_key"]):
+            return True
+        self._write_json(401, {"error": {"message": "gateway access key is invalid"}}, {"WWW-Authenticate": "Bearer"})
+        return False
 
     def _send_cors_headers(self, config: dict | None):
         origin = self.headers.get("Origin", "").strip().rstrip("/")
@@ -226,11 +251,13 @@ class GatewayHandler(BaseHTTPRequestHandler):
             self.wfile.write(chunk)
             self.wfile.flush()
 
-    def _write_json(self, status: int, payload: dict):
+    def _write_json(self, status: int, payload: dict, extra_headers: dict[str, str] | None = None):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self._send_cors_headers(self._optional_config())
+        for key, value in (extra_headers or {}).items():
+            self.send_header(key, value)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
