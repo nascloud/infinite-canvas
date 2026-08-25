@@ -186,7 +186,21 @@ export function resolveModelScript(config: AiConfig, value: string) {
 
 function isAiConfigReady(config: AiConfig, model: string) {
     const channel = resolveModelChannel(config, model);
-    return Boolean(model.trim() && channel.baseUrl.trim() && channel.apiKey.trim());
+    return Boolean(model.trim() && channel.baseUrl.trim() && hasApiCredential(channel));
+}
+
+export function isLocalGatewayBaseUrl(baseUrl: string) {
+    const value = baseUrl.trim();
+    if (/^\/api(?:\/|$)/i.test(value)) return true;
+    try {
+        return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(new URL(value).hostname.toLowerCase());
+    } catch {
+        return false;
+    }
+}
+
+export function hasApiCredential(config: Pick<AiConfig, "baseUrl" | "apiKey">) {
+    return Boolean(config.apiKey.trim() || isLocalGatewayBaseUrl(config.baseUrl));
 }
 
 export const useConfigStore = create<ConfigStore>()(
@@ -233,6 +247,7 @@ export const useConfigStore = create<ConfigStore>()(
                     config: {
                         ...config,
                         channelMode: "local",
+                        apiKey: channels[0] && isLocalGatewayBaseUrl(channels[0].baseUrl) ? "" : config.apiKey || "",
                         apiFormat: normalizeApiFormat(config.apiFormat),
                         channels,
                         models,
@@ -283,7 +298,7 @@ export function createModelChannel(channel?: Partial<ModelChannel>): ModelChanne
         id: channel?.id?.trim() || nanoid(),
         name: channel?.name?.trim() || i18n.t("config.channels.newName"),
         baseUrl: channel?.baseUrl?.trim() || defaultBaseUrlForApiFormat(apiFormat),
-        apiKey: channel?.apiKey || "",
+        apiKey: isLocalGatewayBaseUrl(channel?.baseUrl || "") ? "" : channel?.apiKey || "",
         apiFormat,
         models: normalizeChannelModels(channel?.models),
     };
