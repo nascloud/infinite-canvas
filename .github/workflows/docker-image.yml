@@ -2,6 +2,7 @@ name: Docker image
 
 on:
   push:
+    branches: ["nas-gateway"]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -10,7 +11,7 @@ permissions:
   packages: write
 
 env:
-  IMAGE_NAME: ghcr.io/basketikun/infinite-canvas
+  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/infinite-canvas
 
 jobs:
   meta:
@@ -24,6 +25,7 @@ jobs:
         with:
           images: ${{ env.IMAGE_NAME }}
           tags: |
+            type=ref,event=branch
             type=ref,event=tag
             type=sha,prefix=
 
