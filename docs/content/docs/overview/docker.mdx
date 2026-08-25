@@ -5,20 +5,24 @@ description: Deploy Infinite Canvas with Docker Compose
 
 # Docker Deployment
 
-## Use the published image
+## Use the GHCR images
 
 ```bash
-git clone git@github.com:basketikun/infinite-canvas.git
+git clone -b nas-gateway https://github.com/nascloud/infinite-canvas.git
 cd infinite-canvas
+docker compose pull
 docker compose up -d
 ```
 
+This branch publishes both the application and the internal API gateway to GHCR from GitHub Actions. The NAS only pulls and runs the images; it does not install Bun or build the frontend. If the package is private, run `docker login ghcr.io` first. Copy `gateway/config.example.json` to `gateway/data/config.json` on the first deployment and fill in the upstream `base_url`, real `api_key`, and custom `access_key`; use `/api` and the same `access_key` in the browser.
+
 Open `http://localhost:3000`.
 
-## Build locally
+## Update the deployment
 
 ```bash
-docker compose -f docker-compose.local.yml up -d --build
+docker compose pull
+docker compose up -d
 ```
 
 ## Documentation image
@@ -37,7 +41,7 @@ cd docs
 docker compose -f docker-compose.local.yml up -d --build
 ```
 
-The main application container only runs Next.js. Canvases, My Assets, generation history, and API keys are stored in the browser by default, while prompt repositories are fetched directly by the frontend. No persistent data volume is required for this data.
+The application container runs Nginx and the API gateway runs as a separate internal container. Canvases, My Assets, generation history, and the gateway access key are stored in the browser by default. The real upstream API key stays in `gateway/data/config.json`, which must not be committed.
 
 ## Optional analytics
 
@@ -51,7 +55,7 @@ No analytics are enabled by default. A deployment can enable GA4, Baidu Analytic
 ```yaml
 services:
   app:
-    image: ghcr.io/basketikun/infinite-canvas:latest
+    image: ghcr.io/nascloud/infinite-canvas:nas-gateway
     ports:
       - "3000:3000"
     environment:

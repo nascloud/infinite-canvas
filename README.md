@@ -90,12 +90,13 @@ bun run dev
 ### Docker 运行
 
 ```bash
-git clone git@github.com:basketikun/infinite-canvas.git
+git clone -b nas-gateway https://github.com/nascloud/infinite-canvas.git
 cd infinite-canvas
+docker compose pull
 docker compose up -d
 ```
 
-运行后默认端口3000，可访问 `http://localhost:3000`。
+本分支的 Docker Compose 直接使用 GitHub Actions 发布到 GHCR 的多架构镜像，NAS 不需要本地构建。运行后默认端口 3000，可访问 `http://localhost:3000`。
 
 首次打开后进入右上角配置，填入自己的 OpenAI 兼容 `Base URL` 和 `API Key`。
 

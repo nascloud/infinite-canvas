@@ -1,7 +1,6 @@
 services:
   gateway:
-    build:
-      context: ./gateway
+    image: ${INFINITE_CANVAS_GATEWAY_IMAGE:-ghcr.io/nascloud/infinite-canvas-gateway:nas-gateway}
     container_name: infinite-canvas-gateway
     restart: unless-stopped
     expose:
@@ -12,8 +11,7 @@ services:
       - ./gateway/data:/data
 
   app:
-    build:
-      context: .
+    image: ${INFINITE_CANVAS_IMAGE:-ghcr.io/nascloud/infinite-canvas:nas-gateway}
     container_name: infinite-canvas
     ports:
       - "3000:3000"
