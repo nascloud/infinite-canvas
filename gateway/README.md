@@ -14,4 +14,4 @@
 
 `access_key` 是给浏览器使用的网关访问密码，不要和上游 `api_key` 混用。建议使用长度较长的随机值；它会保存在浏览器本地配置中。真实上游 Key 只保存在 NAS 的 `gateway/data/config.json` 中。
 
-Compose 默认拉取 `ghcr.io/nascloud/infinite-canvas:nas-gateway` 和 `ghcr.io/nascloud/infinite-canvas-gateway:nas-gateway`。如果 GHCR 镜像是私有的，先在 NAS 执行 `docker login ghcr.io`；也可以通过 `INFINITE_CANVAS_IMAGE` 和 `INFINITE_CANVAS_GATEWAY_IMAGE` 覆盖镜像地址。
+Compose 默认拉取 `ghcr.io/nascloud/infinite-canvas:latest` 和 `ghcr.io/nascloud/infinite-canvas-gateway:latest`。如果 GHCR 镜像是私有的，先在 NAS 执行 `docker login ghcr.io`；也可以通过 `INFINITE_CANVAS_IMAGE` 和 `INFINITE_CANVAS_GATEWAY_IMAGE` 覆盖镜像地址。
