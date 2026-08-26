@@ -1,10 +1,24 @@
 services:
+  gateway:
+    image: ${INFINITE_CANVAS_GATEWAY_IMAGE:-ghcr.io/nascloud/infinite-canvas-gateway:latest}
+    container_name: infinite-canvas-gateway
+    restart: unless-stopped
+    expose:
+      - "8787"
+    environment:
+      GATEWAY_CONFIG: /data/config.json
+    volumes:
+      - ./gateway/data:/data
+
   app:
-    image: ghcr.io/basketikun/infinite-canvas:latest
+    image: ${INFINITE_CANVAS_IMAGE:-ghcr.io/nascloud/infinite-canvas:latest}
     container_name: infinite-canvas
     ports:
       - "3000:3000"
     restart: unless-stopped
+    depends_on:
+      gateway:
+        condition: service_healthy
     # 统计分析（可选，默认关闭）。每家一个独立变量，填了谁就启用谁，可同时启用多家：
     # environment:
     #   ANALYTICS_GA4_ID: G-XXXXXXXXXX                    # Google Analytics 4 衡量 ID

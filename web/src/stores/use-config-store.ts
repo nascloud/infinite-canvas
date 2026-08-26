@@ -186,7 +186,11 @@ export function resolveModelScript(config: AiConfig, value: string) {
 
 function isAiConfigReady(config: AiConfig, model: string) {
     const channel = resolveModelChannel(config, model);
-    return Boolean(model.trim() && channel.baseUrl.trim() && channel.apiKey.trim());
+    return Boolean(model.trim() && channel.baseUrl.trim() && hasApiCredential(channel));
+}
+
+export function hasApiCredential(config: Pick<AiConfig, "baseUrl" | "apiKey">) {
+    return Boolean(config.apiKey.trim());
 }
 
 export const useConfigStore = create<ConfigStore>()(
@@ -233,6 +237,7 @@ export const useConfigStore = create<ConfigStore>()(
                     config: {
                         ...config,
                         channelMode: "local",
+                        apiKey: channels[0] ? channels[0].apiKey : config.apiKey || "",
                         apiFormat: normalizeApiFormat(config.apiFormat),
                         channels,
                         models,

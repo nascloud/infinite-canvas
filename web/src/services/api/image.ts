@@ -59,7 +59,8 @@ type ResponseApiToolDefinition = {
 };
 type ResponseApiOutputItem =
     | { type?: "message"; content?: Array<{ type?: string; text?: string }> }
-    | { type?: "function_call"; id?: string; call_id?: string; name?: string; arguments?: string };
+    | { type?: "function_call"; id?: string; call_id?: string; name?: string; arguments?: string }
+    | { type: "image_generation_call"; id?: string; result?: string };
 type ResponseApiPayload = {
     id?: string;
     output?: ResponseApiOutputItem[];
@@ -272,6 +273,15 @@ async function parseImagePayload(payload: ImageApiResponse) {
     return images;
 }
 
+async function parseResponseImagePayload(payload: ResponseApiPayload) {
+    validateResponsePayload(payload);
+    const imageList = (payload.output || [])
+        .filter((item): item is Extract<ResponseApiOutputItem, { type: "image_generation_call" }> => item.type === "image_generation_call")
+        .map((item) => (item.result ? { b64_json: item.result } : null))
+        .filter((item): item is { b64_json: string } => Boolean(item));
+    return parseImagePayload(imageList.length ? { data: imageList } : {});
+}
+
 function readApiErrorMessage(value: unknown): string {
     if (!value) return "";
     if (typeof value === "string") {
@@ -342,9 +352,13 @@ function aiApiUrl(config: AiConfig, path: string) {
 
 function aiHeaders(config: AiConfig, contentType?: string) {
     return {
-        Authorization: `Bearer ${config.apiKey}`,
+        ...(config.apiKey.trim() ? { Authorization: `Bearer ${config.apiKey}` } : {}),
         ...(contentType ? { "Content-Type": contentType } : {}),
     };
+}
+
+function isNotFoundError(error: unknown) {
+    return axios.isAxiosError(error) && error.response?.status === 404;
 }
 
 function geminiBaseUrl(config: Pick<AiConfig, "baseUrl">) {
@@ -701,6 +715,32 @@ async function requestGeminiImagesOnce(config: AiConfig, prompt: string, referen
     return parseGeminiImagePayload(response.data);
 }
 
+async function requestResponsesImages(config: AiConfig, prompt: string, references: ReferenceImage[], count: number, quality?: string, size?: string, background?: string, options?: RequestOptions) {
+    const referenceDataUrls = await Promise.all(references.map((image) => imageToDataUrl(image)));
+    const requests = Array.from({ length: count }, async () => {
+        const input: string | ResponseInputItem[] = referenceDataUrls.length
+            ? [{ role: "user", content: [{ type: "input_text", text: prompt }, ...referenceDataUrls.map((image_url) => ({ type: "input_image" as const, image_url }))] }]
+            : prompt;
+        const response = await axios.post<ResponseApiPayload>(
+            aiApiUrl(config, "/responses"),
+            {
+                model: config.model,
+                input,
+                tools: [{
+                    type: "image_generation",
+                    action: referenceDataUrls.length ? "edit" : "generate",
+                    ...(quality ? { quality } : {}),
+                    ...(size ? { size } : {}),
+                    ...(background ? { background } : {}),
+                }],
+            },
+            { headers: aiHeaders(config, "application/json"), signal: options?.signal },
+        );
+        return parseResponseImagePayload(response.data);
+    });
+    return (await Promise.all(requests)).flat();
+}
+
 function parseGeminiImagePayload(payload: GeminiPayload) {
     validateGeminiPayload(payload);
     const images =
@@ -772,6 +812,13 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
         const images = await parseImagePayload(response.data);
         return images;
     } catch (error) {
+        if (isNotFoundError(error)) {
+            try {
+                return await requestResponsesImages(requestConfig, withSystemPrompt(requestConfig, prompt), [], n, quality, requestSize, background, options);
+            } catch (responsesError) {
+                throw new Error(readAxiosError(responsesError, apiText("requestFailed")));
+            }
+        }
         throw new Error(readAxiosError(error, apiText("requestFailed")));
     }
 }
@@ -840,6 +887,13 @@ export async function requestEdit(config: AiConfig, prompt: string, references: 
         const images = await parseImagePayload(response.data);
         return images;
     } catch (error) {
+        if (isNotFoundError(error) && !mask) {
+            try {
+                return await requestResponsesImages(requestConfig, withSystemPrompt(requestConfig, requestPrompt), references, n, quality, requestSize, background, options);
+            } catch (responsesError) {
+                throw new Error(readAxiosError(responsesError, apiText("requestFailed")));
+            }
+        }
         throw new Error(readAxiosError(error, apiText("requestFailed")));
     }
 }
@@ -893,9 +947,7 @@ export async function fetchImageModels(config: Pick<AiConfig, "baseUrl" | "apiKe
                 .sort((a, b) => a.localeCompare(b));
         }
         const response = await axios.get<{ data?: Array<{ id?: string }>; error?: { message?: string } }>(buildApiUrl(config.baseUrl, "/models"), {
-            headers: {
-                Authorization: `Bearer ${config.apiKey}`,
-            },
+            headers: config.apiKey.trim() ? { Authorization: `Bearer ${config.apiKey}` } : {},
         });
         return (response.data.data || [])
             .map((model) => model.id)

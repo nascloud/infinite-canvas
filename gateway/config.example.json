@@ -1,0 +1,7 @@
+{
+  "base_url": "https://api.example.com/v1",
+  "api_key": "",
+  "access_key": "",
+  "headers": {},
+  "allowed_origins": []
+}

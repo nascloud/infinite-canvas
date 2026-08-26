@@ -5,15 +5,18 @@ description: 使用 Docker Compose 部署无限画布
 
 # Docker 部署
 
-如果你希望在自己的机器或服务器上运行项目，可以直接使用 Docker Compose。
+如果你希望在自己的机器或服务器上运行项目，可以直接使用 Docker Compose。本分支的应用和本地 API 网关镜像由 GitHub Actions 构建并发布到 GHCR，部署机器只负责拉取和运行，不需要安装 Bun 或构建前端依赖。
 
 ## 使用发布镜像
 
 ```bash
-git clone git@github.com:basketikun/infinite-canvas.git
+git clone -b nas-gateway https://github.com/nascloud/infinite-canvas.git
 cd infinite-canvas
+docker compose pull
 docker compose up -d
 ```
+
+如果 GHCR 镜像是私有的，先执行 `docker login ghcr.io`。首次部署前，复制 `gateway/config.example.json` 为 `gateway/data/config.json`，填写上游 `base_url`、真实 `api_key` 和自定义 `access_key`；浏览器中把 Base URL 填为 `/api`，API Key 填为同一个 `access_key`。
 
 启动后访问：
 
@@ -21,12 +24,13 @@ docker compose up -d
 http://localhost:3000
 ```
 
-## 本地构建镜像
+## 更新镜像
 
-如果需要基于当前源码构建镜像：
+更新本分支后重新拉取镜像即可，Compose 不会在 NAS 上执行源码构建：
 
 ```bash
-docker compose -f docker-compose.local.yml up -d --build
+docker compose pull
+docker compose up -d
 ```
 
 ## 文档站镜像
@@ -49,7 +53,7 @@ docker compose -f docker-compose.local.yml up -d --build
 
 ## 数据说明
 
-当前主应用镜像只启动 Next.js。画布、我的素材、生成记录和 AI API Key 默认保存在浏览器本地；第三方提示词由浏览器前端直连拉取，不需要额外挂载数据目录。
+主应用镜像只启动 Nginx，网关由独立的内部容器提供。画布、我的素材、生成记录和网关访问 Key 默认保存在浏览器本地；真实上游 API Key 保存在 `gateway/data/config.json`，不要提交到仓库。
 
 ## 统计分析（可选）
 
@@ -67,7 +71,7 @@ docker compose -f docker-compose.local.yml up -d --build
 ```yaml
 services:
   app:
-    image: ghcr.io/basketikun/infinite-canvas:latest
+    image: ghcr.io/nascloud/infinite-canvas:latest
     ports:
       - "3000:3000"
     environment:
@@ -81,7 +85,7 @@ services:
 docker run -d -p 3000:3000 \
   -e ANALYTICS_GA4_ID=G-XXXXXXXXXX \
   -e ANALYTICS_BAIDU_ID=e8263761cc5c32f5f7a855b8203b965a \
-  ghcr.io/basketikun/infinite-canvas:latest
+  ghcr.io/nascloud/infinite-canvas:latest
 ```
 
 单页应用的路由切换会自动向所有已启用的统计上报 pageview。
